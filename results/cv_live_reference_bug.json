@@ -1,0 +1,12 @@
+{
+ "as_submitted": {
+  "loso_macro_f1": 0.6371,
+  "mean_f1_with_twin": 0.737,
+  "mean_f1_without_twin": 0.312
+ },
+ "reference_fixed": {
+  "loso_macro_f1": 0.6501,
+  "mean_f1_with_twin": 0.735,
+  "mean_f1_without_twin": 0.361
+ }
+}

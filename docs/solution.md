@@ -1,81 +1,89 @@
-# 14th Place Solution: TabICL on similar sessions + teacher pseudo-labels
+# 14th Place Solution: TabICL on similar sessions, and why it failed live
 
-Thanks to the hosts for running this one. Cross-user EMG without calibration turned out to be a lot harder than I expected, and I learned a fair bit along the way. Here's roughly what I did, in the order I figured things out.
+Reading a hand gesture from someone's wrist, with no calibration, is hard. My models scored well on Kaggle and then fell to near chance on two new people. This post covers both halves.
 
-## How I validated
+![The host's live test, showing all 14 models answering one trial](https://raw.githubusercontent.com/pieeg-club/Aura/main/Kaggle_Challenge/images/video_thumbnail.png)
+*The live test. In this trial the prompt was "point", and mine was one of two models to get it right. Image: [PiEEG](https://github.com/pieeg-club/Aura/tree/main/Kaggle_Challenge); [watch the video](https://youtu.be/AemgOgaBZrA).*
 
-There are 28 training sessions and 5 test sessions. Since the whole point is generalising to new users, I used leave-one-session-out CV from day one and scored it with exactly the same decoding I used for submissions. It was painful to watch (my first models were around 0.66), but it ended up being a much better guide than the public leaderboard. It also turned out to be too optimistic about truly new users; see the update at the end.
+| Stage | Macro-F1 | Place |
+|---|---|---|
+| Private leaderboard | 0.785 | 14th of 458 |
+| Best submission, not selected | 0.820 | about 5th |
+| Live test, 2 new people | 0.175 | 12th of 14 |
 
-For the windows: the test actions look like the middle 1.4 s of each guided segment, mean-centred per channel. You can confirm this because part of test_3 overlaps train_23. So I cut training windows the same way, and added crops shifted by ±0.4 s as extra training data.
+Code and live model: [repo README](../README.md)
 
-## Features
+## The signal
 
-I started with the usual handcrafted EMG features on the 20–100 Hz band (50 Hz notch): log RMS, MAV, waveform length, Hjorth parameters, zero crossings, a few relative band powers, mean frequency, channel correlations, plus some basic IMU stats. About 190 features per window.
+Each sample is 1.4 seconds from 8 EMG channels around the wrist. The differences between gestures are subtle, and they shift with the person and the band's position.
 
-On their own these barely transfer between people, because gain and electrode placement change from session to session. Z-scoring every feature within its own session fixed a lot of that and was the first real jump.
+![Eight EMG channels for one window of each gesture](img/emg_windows.png)
 
-The second jump came from covariance features. For each window I computed the 8×8 channel covariance in five frequency bands. Then, per session, I took the mean covariance R and "re-centred" every window as R^-1/2 C R^-1/2 before projecting to the tangent space (matrix log, upper triangle). The idea is that every user's average state becomes the identity, so what's left describes how a gesture differs from *that person's* baseline. This is a known trick from the BCI transfer-learning literature and it worked really well here: my LightGBM went from 0.69 to 0.75 in CV.
+I cut training windows from the middle of each guided gesture to match the test set, and added crops shifted by ±0.4 s.
 
-## TabICL, trained only on similar people
+## The approach
 
-This is where most of my score came from. I tried TabICL (the open-weights tabular in-context learner, `pip install tabicl`) on the session-z and tangent features, mostly expecting it to match LightGBM. It did better, and it got better still when I stopped giving it all the training sessions.
+![Six-step offline pipeline](img/pipeline.png)
 
-What I ended up doing: describe each session with a small signature (per-session medians of RMS, correlations and mean frequency), find the K training sessions closest to the target session, and use only those as TabICL's context. The intuition is that someone with a similar arm and electrode placement is a better reference than an average over everyone.
+**1. Features.** About 190 handcrafted EMG and motion features, plus the 8×8 channel covariance in five frequency bands.
 
-| Model | LOSO macro-F1 |
-|---|---|
-| LightGBM | ~0.73 |
-| TabPFN 2, 6 nearest sessions | 0.769 |
-| TabICL, 6 nearest sessions | 0.790 |
-| TabICL, 10 nearest sessions, 32 estimators | 0.809 |
+**2. Normalise each session.** I z-scored the handcrafted features within each session. I also re-centred each covariance on its session's average before mapping it to the Riemannian tangent space. That took LightGBM from about 0.69 to 0.75 in CV.
 
-Going past ~10 sessions made it worse again. So did adding the augmented crops or un-normalised features to the context.
+![Windows from three sessions before and after re-centring](img/recentring.png)
+*Sessions 1 and 18 overlap after re-centring. Session 5 splits into separate groups, so one average can't fix it.*
 
-## Letting each test session label itself
+**3. Learn from similar sessions only.** TabICL is a pretrained tabular model that takes labelled examples as context. It did best with only the 10 training sessions most similar to the target.
 
-The test sessions have no labels, but every window in a session comes from the same person. That is exactly the calibration data you're not allowed to collect, so I tried to get it from the predictions themselves.
+**4. Let the session label itself.** I took the most confident half of a stronger blend's predictions and added them to the context, in 5 folds so no window saw its own label. TabICL's own labels gave little; the blend's labels took it from 0.809 to 0.836.
 
-For each session, I took the predictions of my best blend, kept the half of each class it was most confident about, and added those windows (with their predicted labels) to TabICL's context next to the 10 similar sessions. I did this in 5 folds so a window never sees its own pseudo-label.
+**5. Decode with the protocol.** Each session has six of each gesture and the rest is `rest`, so I assigned labels to match those counts. Without this, the final blend scores 0.814 instead of 0.851.
 
-Using the model's own predictions as labels barely helped. Using labels from the stronger blend helped a lot: 0.809 to 0.836 on its own. One thing that surprised me: for sessions with no close neighbour in training, keeping *fewer* pseudo-labels worked better than keeping more. I'd guessed it would be the other way round.
+![CV score of each main model](img/cv_steps.png)
 
-The same trick also improved LightGBM (0.736 to 0.789) and my CNN (0.699 to 0.735) individually, but adding them to the blend made it worse. My final blend ended up very simple: the self-trained TabICL and a 4-session TabICL, 50/50. CV 0.851.
+## How I picked the wrong submission
 
-## Decoding
+![CV against public and private scores for seven submissions](img/cv_vs_leaderboard.png)
 
-Every session follows the same guided protocol: 6 of each gesture, and the rest of the windows are rest. So instead of taking the argmax per window, I solved an assignment problem per session (Hungarian algorithm, cost = −log p) that respects those counts. This gave a few points at every stage. To be fair, it relies on knowing the protocol, so it wouldn't work in a truly live setting, and as far as I know the host never ruled on it either way.
+Among my later submissions, a better CV mostly meant a worse public score but a better private one. About 20 changed predictions could move public by ±0.04. I knew that, and still kept v5 as a "safe" pick. My best-CV file would have placed about 5th.
 
-I also tried an iterative refinement inside each session (re-assigning windows to their nearest class centroid in tangent space). It helped some of my middle blends, but slightly hurt the final one, so I dropped it.
+## Then came the live test
 
-## Things that didn't work
+![The live test protocol: 1.4 s window taken 0.8 to 2.2 s after GO](https://raw.githubusercontent.com/pieeg-club/Aura/main/Kaggle_Challenge/images/protocol_trial.png)
+*One live trial. Image: [PiEEG](https://github.com/pieeg-club/Aura/tree/main/Kaggle_Challenge).*
 
-- More than ~10 neighbour sessions, other ways of measuring session similarity, bagging over seeds and K, feature selection
-- CNNs in general. My best was 0.699 with the tangent features fed in as a side input. Useful in early blends, gone by the end.
-- Big greedy blends. They plateaued around 0.79 before TabICL came along, and later the two-model blend beat everything bigger.
+Live models see one window at a time, so session normalisation, self-training and protocol counts were all off the table. I submitted a simpler LightGBM model that scored 0.637 in CV. Live, it scored 0.175, where chance is 0.167.
 
-I also chose not to use recording artefacts like mains-hum level or noise-floor patterns to group sessions. They might have helped on the leaderboard, but they have nothing to do with the hand, and the final ranking was supposed to be checked live with new users anyway.
+![Live recognition per gesture, my model against the winner](img/live_recall.png)
 
-## The part where I picked the wrong submissions
+It was level with the winner on `rest` and `point`, close on `open`, and lost most ground on `thumb-up`.
 
-This is probably the most useful part of the post:
+### My CV wasn't testing new people
 
-| Submission | CV | Public | Private |
-|---|---|---|---|
-| v5: LightGBM + LDA + CNN | 0.780 | 0.864 | 0.785 |
-| v10: TabICL/TabPFN blend | 0.825 | 0.877 | 0.775 |
-| v11: self-trained TabICL | 0.841 | 0.808 | 0.807 |
-| v14n: teacher self-trained TabICL | 0.851 | 0.777 | 0.820 |
+![Per-session score against distance to the most similar other session](img/session_distance.png)
 
-Private followed CV much better than public did, though not perfectly (v10 is out of order). Public went the opposite way for my better models. The public split was small enough that about 20 changed predictions moved the score by ±0.04, and I knew that, but in the last days I still went with the file that looked good on public as my "safe" pick.
+Many training sessions have a near-twin, probably the same person or band position. Leaving out one session keeps its twin in training. With a close match the live model averaged 0.74; without one, 0.31. A new user looks like the second group.
 
-That pick is the reason this post is titled 14th and not 5th. v14n, my best-CV submission, scored 0.820 on private, which would have placed 5th. I just didn't select it.
+The data has no person IDs, so this is inferred, and I chose the split after seeing the plot. It also doesn't explain the whole drop from 0.31 to 0.175.
 
-So, the lesson I'm taking with me: if your CV simulates the test setting, trust it over a small public leaderboard, even when it hurts to watch.
+### I also shipped a bug
 
-Stack: numpy/scipy, scikit-learn, LightGBM, TabICL, TabPFN 2.0.9, PyTorch. The heavy runs were on Kaggle GPU notebooks, and I blended locally from the out-of-fold predictions.
+While making the figures for this post, I found that the live model's covariance reference was wrong. A helper clipped negative values before a matrix exponential, so what should have been the training average came out as the identity matrix. The step did nothing.
 
-## Update: the live test
+Fixing it raises CV only from 0.637 to 0.650, and from 0.31 to 0.36 on sessions without a close match. So it cost a little, but it doesn't explain the live result.
 
-The hosts then ran the submitted live models on two new people. Mine was a separate LightGBM model that sees one window at a time, because session normalisation, self-training and protocol counts can't be used live. It scored 0.175 (12th of 14) after 0.637 in CV.
+## What I'd do differently
 
-Looking back, my CV was not really testing new users. Many training sessions have a near-twin session that stays in training when the other is held out. On the 9 sessions without a close match, the live model averaged only 0.31. The [README](../README.md#what-went-wrong-live) has the plot.
+- **Hold out groups of similar sessions,** not single sessions.
+- **Trust CV over a small public leaderboard,** once the CV matches the real test.
+- **Build the live model first** if the final ranking is live. Most of my offline gains came from steps that can't run live.
+- **Plot intermediate steps.** One picture exposed a bug that the scores never showed.
+
+## What didn't work
+
+- More than about 10 similar sessions, other similarity measures, bagging and feature selection
+- CNNs: 0.735 at best, and no help in the final blend
+- Large blends: the final two-model blend beat everything bigger
+
+I didn't use recording artefacts such as mains hum to group sessions. My first two submissions did use known labels for the part of `test_3` that repeats a training recording; the final model doesn't.
+
+Thanks to the PiEEG team for running a real live test. Questions welcome!

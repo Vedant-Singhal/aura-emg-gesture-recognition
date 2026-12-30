@@ -16,6 +16,8 @@ is the most useful part of this project. The organisers' results are
 
 ## Offline model
 
+![Offline pipeline](docs/img/pipeline.png)
+
 1. **Windows.** The middle 1.4 s of each guided gesture, cut the same way as the test set.
 2. **Features.** About 190 handcrafted EMG and motion features, plus 8×8 channel covariances in five frequency bands.
 3. **Removing the person.** Features are z-scored within each session. Covariances are re-centred on the session's own
@@ -38,7 +40,7 @@ is the most useful part of this project. The organisers' results are
 Steps 3, 5 and 6 use the whole test session at once, and step 6 also relies on knowing the protocol. That suited the
 Kaggle test set but is impossible in real-time use, so the live model could not use any of them.
 
-The full write-up, including what did not work and how I picked the wrong submission, is in [docs/solution.md](docs/solution.md).
+The illustrated write-up, including what did not work and how I picked the wrong submission, is in [docs/solution.md](docs/solution.md).
 
 ## Live model
 
@@ -73,6 +75,10 @@ after the results came out:
 - **It mostly recognised rest.** Live recall was 62% for `rest`, but 24% for `open`, 18% for `point`, 11% for `thumb-up`,
   9% for `fist` and 2% for `pinch`.
 
+- **It also had a bug, but a small one.** `log_mean` in `live/livefeat.py` clips negative values before a matrix exponential, so
+  the covariance reference came out as the identity instead of the training average. Fixing it moves CV from 0.637 to 0.650, and
+  sessions without a twin from 0.31 to 0.36. I left the code and model as submitted.
+
 The data has no person IDs, so the twin explanation is inferred, and I chose the split after seeing the plot. Next time I would
 cluster sessions by similarity first and hold out whole clusters.
 
@@ -88,6 +94,7 @@ Per-session numbers: [results/live_cv_by_session.csv](results/live_cv_by_session
 | `training/build_kernels.py` | builds one Kaggle script per experiment |
 | `training/final_blend.py` | builds the teacher labels and the final submission |
 | `live/` | live model, its training code, CV and the session-distance analysis |
+| `docs/` | visual write-up and the script that draws its figures |
 | `results/` | CV reports and leaderboard scores of every submission |
 
 ### Reproducing it

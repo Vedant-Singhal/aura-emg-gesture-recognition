@@ -1,5 +1,9 @@
 # Aura live test – vedant26s
 
+> **Known bug, found after the live test:** the reference matrices in `model/refs.npz` are all the identity, not the training
+> average described below. `log_mean` in `livefeat.py` clips negative values before the matrix exponential. The model was trained
+> and tested with the same references, so its predictions are consistent. It is kept as submitted.
+
 Gesture classifier for one 1.4 s EMG window. Runs on a laptop CPU, offline, with no calibration
 and no retraining. Each call is independent: nothing is carried over from earlier windows.
 
