@@ -1,0 +1,12 @@
+{
+ "cfg": [
+  "tabpfn_all_full",
+  "tabpfn_k6_full",
+  "tabpfn_k4_full"
+ ],
+ "report": {
+  "tabpfn_all_full": 0.7132242736050448,
+  "tabpfn_k6_full": 0.7691150184360748,
+  "tabpfn_k4_full": 0.7551734041598454
+ }
+}

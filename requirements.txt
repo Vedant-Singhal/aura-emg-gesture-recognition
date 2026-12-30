@@ -1,0 +1,11 @@
+# local steps and the LightGBM models; TabICL and TabPFN are installed inside the Kaggle scripts
+numpy==2.1.1
+scipy==1.18.1
+pandas==2.2.3
+scikit-learn==1.9.1
+lightgbm==4.7.0
+xgboost
+pyarrow
+python-calamine
+matplotlib
+pytest

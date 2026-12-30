@@ -1,0 +1,15 @@
+# competition data and anything derived from it row by row
+data/
+runs/
+build/
+*.parquet
+*.xlsx
+*.npy
+*.npz
+!live/aura_live/model/refs.npz
+submission*.csv
+aura_live_cv.py
+__pycache__/
+.pytest_cache/
+.env
+kaggle.json

@@ -1,0 +1,18 @@
+{
+ "cfg": [
+  "icl_k3_full",
+  "icl_k4_full",
+  "icl_k8_full",
+  "icl_k10_full",
+  "icl_k6_core",
+  "icl_k6_full_n32"
+ ],
+ "report": {
+  "icl_k3_full": 0.7828245761446677,
+  "icl_k4_full": 0.7834082132723575,
+  "icl_k8_full": 0.7947559905014554,
+  "icl_k10_full": 0.7987272058532676,
+  "icl_k6_core": 0.7725020171434868,
+  "icl_k6_full_n32": 0.7991403959513367
+ }
+}
