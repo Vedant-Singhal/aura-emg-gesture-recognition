@@ -40,7 +40,9 @@ is the most useful part of this project. The organisers' results are
 Steps 3, 5 and 6 use the whole test session at once, and step 6 also relies on knowing the protocol. That suited the
 Kaggle test set but is impossible in real-time use, so the live model could not use any of them.
 
-The illustrated write-up, including what did not work and how I picked the wrong submission, is in [docs/solution.md](docs/solution.md).
+The illustrated write-up covers what did not work and how I picked the wrong submission. Read it
+[on Kaggle](https://www.kaggle.com/competitions/vr-calibration-free-emg-challenge-pieeg/writeups/14th-place-solution-tabicl-on-similar-sessions-a)
+or in [docs/solution.md](docs/solution.md).
 
 ## Live model
 
